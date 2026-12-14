@@ -1,0 +1,20 @@
+# SpillPromo Deal SMS (Linq) — Compose Dokploy, domain sms.spillpromo.id.
+# Webhook service Python stdlib, port 80. LINQ_API_KEY diisi dari env Dokploy
+# (Environment tab), bukan dari file ini.
+services:
+  deal-sms:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - LINQ_API_KEY=${LINQ_API_KEY}
+    networks:
+      dokploy-network:
+        aliases:
+          - deal-sms
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  dokploy-network:
+    external: true
