@@ -6,9 +6,15 @@ https://docs.linqapp.com/channel/imessage/getting-started/quickstart/):
 - POST {BASE}/chats/{chat_id}/messages   (docs write the path from
   the partner root as /v3/chats/{chat_id}/messages; BASE already ends
   with /v3, so the code appends only /chats/...)
-  {"parts": [{"type": "text", "value": "..."}]}
+  {"message": {"parts": [{"type": "text", "value": "..."}]}}
   Reply inside an existing chat. This is the only send path this
   service uses: it is inbound-first, it never starts a conversation.
+  NOTE (verified live 14 Dec 2026): the parts MUST sit under a
+  "message" key. A top-level "parts" body is rejected by the live API
+  with HTTP 400 code 1005 ("at least one message part is required"),
+  even though the quickstart's follow-up example shows top-level
+  parts. The local smoke stub used to accept the wrong shape; it now
+  asserts the "message" wrapper.
 - POST {BASE}/messages
   {"to": ["+1..."], "message": {"parts": [...]}} — NOT used here
   (kept as a documented alternative; the service never initiates).
@@ -110,7 +116,7 @@ def send_to_chat(chat_id: str, text: str,
     message; it applies to that one request and does not lift the
     block. Every other send passes False.
     """
-    payload: dict = {"parts": [{"type": "text", "value": text}]}
+    payload: dict = {"message": {"parts": [{"type": "text", "value": text}]}}
     if override_optout:
         payload["override_optout"] = True
     return _post(f"/chats/{chat_id}/messages", payload)

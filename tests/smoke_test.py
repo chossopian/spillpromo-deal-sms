@@ -139,7 +139,12 @@ def main():
             time.sleep(0.2)
         print(f"stub received {len(calls)} send(s)")
         for i, c in enumerate(calls):
-            text = c["body"]["parts"][0]["value"]
+            # Live API shape (verified 14 Dec 2026): parts sit under a
+            # "message" key. A top-level "parts" body is rejected by the
+            # live API with HTTP 400 code 1005.
+            assert "message" in c["body"], \
+                f"FAIL: send {i + 1} has no message wrapper: {c['body']}"
+            text = c["body"]["message"]["parts"][0]["value"]
             print(f"--- send {i + 1} -> {c['path']}")
             print(text)
             print()
@@ -147,8 +152,8 @@ def main():
         # Path must be base + /chats/{id}/messages (base already has /v3).
         assert calls[0]["path"] == \
             "/api/partner/v3/chats/chat-sunscreen/messages", calls[0]["path"]
-        first = calls[0]["body"]["parts"][0]["value"]
-        second = calls[1]["body"]["parts"][0]["value"]
+        first = calls[0]["body"]["message"]["parts"][0]["value"]
+        second = calls[1]["body"]["message"]["parts"][0]["value"]
         assert "http" not in first and "spillpromo.id" not in first, \
             "FAIL: first message contains a link"
         assert "https://spillpromo.id/go/" in second, \
