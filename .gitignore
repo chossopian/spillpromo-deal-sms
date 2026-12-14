@@ -1,0 +1,9 @@
+# Linq API key is env-only; this file must never exist, but if a
+# local .env is ever created it must never be committed.
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+data/contacts.json
+data/contacts.json.tmp
