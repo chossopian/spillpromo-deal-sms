@@ -159,11 +159,19 @@ def main():
         assert "https://spillpromo.id/go/" in second, \
             "FAIL: follow-up has no links"
         assert calls[0]["headers"]["Authorization"] == "Bearer smoke-test-key"
-        s, info = get(f"http://127.0.0.1:{APP_PORT}/")
+        s, page = get(f"http://127.0.0.1:{APP_PORT}/")
+        assert s == 200, f"landing page status {s}: {page[:200]}"
+        # Landing page (15 Dec 2026): GET / is human HTML, not JSON. It
+        # must show the Linq sandbox number with a tap-to-text link.
+        assert "+1 (415) 294-6405" in page, "landing page has no number"
+        assert "sms:+14152946405" in page, "landing page has no sms: link"
+        assert "sunscreen under Rp200.000" in page, \
+            "landing page has no example query"
+        s, info = get(f"http://127.0.0.1:{APP_PORT}/info")
         info = json.loads(info)
         assert info["contacts"] == 1, info
         print("SMOKE OK: first message link-free, follow-up carries links, "
-              "auth header sent, contacts=1")
+              "auth header sent, contacts=1, landing page shows the number")
         return 0
     finally:
         app.terminate()
