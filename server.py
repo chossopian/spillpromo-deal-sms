@@ -7,7 +7,10 @@ handler.py. Run:
     python3 server.py            # PORT env, default 80; HOST 0.0.0.0
 
 Routes:
-  GET  /              service info (name, snapshot, contacts)
+  GET  /              human landing page (HTML): the Linq number + how
+                      to text it. Machine-readable service info moved
+                      to /info (same JSON as / used to return).
+  GET  /info          service info JSON (name, snapshot, contacts)
   GET  /healthz       {"ok": true} — Dokploy health check
   POST /webhook/linq  Linq webhook events (Standard Webhooks signed
                       when LINQ_WEBHOOK_SECRET is set; otherwise the
@@ -48,6 +51,63 @@ logging.basicConfig(
 log = logging.getLogger("spillpromo-linq")
 
 VERSION = "linq-sms-v1"
+
+# Sandbox number shown on the landing page (Linq event sandbox, lives
+# until 22 Dec 2026). Displayed as plain text AND as an sms: link so a
+# phone tap opens the messaging app.
+LINQ_NUMBER_DISPLAY = "+1 (415) 294-6405"
+LINQ_NUMBER_SMS_URI = "sms:+14152946405"
+LINQ_NUMBER_VALID_UNTIL = "22 December 2026"
+
+
+def landing_page_html(deals_count: int, fetched_at_wib: str) -> str:
+    """Human landing page for GET / (no external dependencies).
+
+    Testers and judges land here from the Shipmas demo link, so the page
+    shows the number and exactly what to text. It is honest about the
+    demo: the number is a Linq sandbox number, and international SMS
+    delivery (e.g. to Indonesia) is flaky — replies are normally instant
+    on US numbers.
+    """
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpillPromo Deal SMS — text us for the best deals</title>
+<style>
+  body {{ font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 24px 16px 48px; background: #fafafa; color: #1a1a1a; line-height: 1.5; }}
+  main {{ max-width: 560px; margin: 0 auto; }}
+  h1 {{ font-size: 28px; margin: 8px 0 4px; }}
+  .tagline {{ font-size: 17px; color: #555; margin: 0 0 24px; }}
+  .number {{ display: block; text-align: center; font-size: 34px; font-weight: 700; color: #0b5fff; text-decoration: none; background: #fff; border: 2px solid #0b5fff; border-radius: 14px; padding: 18px 12px; margin: 0 0 8px; }}
+  .tap {{ text-align: center; color: #666; font-size: 14px; margin: 0 0 28px; }}
+  h2 {{ font-size: 19px; margin: 24px 0 8px; }}
+  ol {{ margin: 0; padding-left: 22px; }}
+  li {{ margin-bottom: 8px; }}
+  code {{ background: #eee; border-radius: 6px; padding: 2px 6px; font-size: 15px; }}
+  .note {{ background: #fff8e1; border: 1px solid #f0d48a; border-radius: 10px; padding: 12px 14px; font-size: 14px; margin-top: 24px; }}
+  footer {{ margin-top: 32px; font-size: 13px; color: #888; text-align: center; }}
+</style>
+</head>
+<body>
+<main>
+<h1>SpillPromo Deal SMS</h1>
+<p class="tagline">Text us for the best deals. Ask for a product and a budget, and we text back matching promos with links.</p>
+<a class="number" href="{LINQ_NUMBER_SMS_URI}">{LINQ_NUMBER_DISPLAY}</a>
+<p class="tap">Tap the number to start texting.</p>
+<h2>How it works</h2>
+<ol>
+<li>Text the number above from your phone.</li>
+<li>Ask for a deal, for example: <code>sunscreen under Rp200.000</code></li>
+<li>We reply with matching deals and links. Texting is free.</li>
+</ol>
+<p class="note">Demo number for the Merry Shipmas hackathon — it works until {LINQ_NUMBER_VALID_UNTIL}. Please note: this is an international SMS line. Replies are normally instant on US numbers; delivery to other countries (for example Indonesia) can be slow or unreliable.</p>
+<footer>SpillPromo Deal SMS &middot; {deals_count} deals in the snapshot, fetched {fetched_at_wib} &middot; <a href="https://spillpromo.id">spillpromo.id</a></footer>
+</main>
+</body>
+</html>
+"""
 
 
 class _Client:
@@ -96,11 +156,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_html(self, status: int, html: str) -> None:
+        body = html.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if self.path in ("/healthz", "/health"):
             self._send_json(200, {"ok": True})
             return
-        if self.path in ("/", "/info"):
+        if self.path == "/":
+            # Human landing page (testers/judges). The old JSON service
+            # info moved to /info so scripts keep working.
+            self._send_html(200, landing_page_html(
+                STATE.count, STATE.fetched_at_wib))
+            return
+        if self.path == "/info":
             self._send_json(200, {
                 "service": "spillpromo-linq-sms",
                 "version": VERSION,
